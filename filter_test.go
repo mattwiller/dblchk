@@ -3,6 +3,7 @@ package dblchk_test
 import (
 	"crypto/rand"
 	"fmt"
+	"slices"
 	"testing"
 
 	"github.com/mattwiller/dblchk"
@@ -85,7 +86,7 @@ func BenchmarkMayContain(b *testing.B) {
 	key, _ := getRandomBytes()
 	var result bool
 	b.StartTimer()
-	for i := 0; i < b.N; i++ {
+	for range b.N {
 		result = filter.MayContain(key)
 	}
 	BenchmarkResult = result
@@ -107,6 +108,25 @@ func assertEq(t *testing.T, a, b any) {
 	t.Helper()
 	if a != b {
 		t.Error(a, "did not match expected value:", b)
+	}
+}
+
+func TestNonDefaultCapacities(t *testing.T) {
+	for _, capacity := range []uint{1, 1 << 14, 1 << 16, 1 << 17} {
+		t.Run(fmt.Sprintf("blocks=%d", capacity), func(t *testing.T) {
+			filter := dblchk.NewFilter(capacity)
+			for i := range 1000 {
+				filter.Add(fmt.Appendf(nil, "key-%d", i))
+			}
+			for i := range 1000 {
+				if !filter.MayContain(fmt.Appendf(nil, "key-%d", i)) {
+					t.Fatalf("false negative for key %d", i)
+				}
+			}
+			if capacity > dblchk.DEFAULT_CAPACITY && !slices.ContainsFunc(filter[dblchk.DEFAULT_CAPACITY:], func(block uint32) bool { return block != 0 }) {
+				t.Fatal("blocks above the default capacity were never used")
+			}
+		})
 	}
 }
 

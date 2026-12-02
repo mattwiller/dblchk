@@ -22,16 +22,13 @@ func hashElement(element []byte) hashKey {
 	return hashKey(h.Sum32())
 }
 
-// Key into the filter, with a composite internal structure.
-//
-// The 32-bit (4-byte) layout of the key is as follows:
-// Upper 16 bits (two bytes): idx
-// Low 5 bits of middle byte: posA
-// Low 5 bits of lower byte: posB
+// A hash key provides a filter index and two bit positions. The index uses
+// the full 32-bit hash, scaled to the configured capacity; at the default
+// capacity this is exactly the upper 16 bits.
 type hashKey uint32
 
-func (key hashKey) index() uint16 {
-	return uint16(key >> 16)
+func (key hashKey) index(capacity int) int {
+	return int((uint64(key) * uint64(capacity)) >> 32)
 }
 
 func (key hashKey) mask() uint32 {
@@ -55,7 +52,7 @@ func NewFilter(capacity uint) Filter {
 // Add the given element to the filter.
 func (filter Filter) Add(element []byte) {
 	hash := hashElement(element)
-	atomic.OrUint32(&filter[hash.index()], hash.mask())
+	atomic.OrUint32(&filter[hash.index(len(filter))], hash.mask())
 }
 
 // Check the filter for an element.
@@ -66,7 +63,7 @@ func (filter Filter) MayContain(element []byte) bool {
 	hash := hashElement(element)
 	mask := hash.mask()
 
-	block := filter[hash.index()]
+	block := filter[hash.index(len(filter))]
 	return (block & mask) == mask
 }
 
